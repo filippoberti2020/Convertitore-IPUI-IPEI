@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Convertitore IPUI a IPEI - Strumento Essenziale DECT</title>
+    <!-- Carica Tailwind CSS per lo styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Carica Lucide Icons per le icone di feedback -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Configurazione Tailwind personalizzata -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#0056b3',
+                        'success': '#10b981',
+                        'error': '#ef4444',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Stile di base per il body e per un effetto visivo gradevole */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        /* Nasconde la casella verbose di default */
+        .hide {
+            display: none;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <!-- Contenitore principale (Card) -->
+    <div class="w-full max-w-lg bg-white shadow-xl rounded-xl p-8 space-y-6">
+
+        <h1 class="text-3xl font-extrabold text-primary text-center tracking-tight">
+            Convertitore IPUI-IPEI DECT
+        </h1>
+        <p class="text-center text-gray-500 mb-6">
+            Inserisci il codice IPUI (alfanumerico 10 cifre) per ottenere l'IPEI (numerico 13 cifre).
+        </p>
+
+        <!-- Modulo di Conversione -->
+        <div class="space-y-6">
+            
+            <!-- Campo IPUI -->
+            <div id="ipui-group" class="relative">
+                <label for="ipui" class="block text-sm font-medium text-gray-700">Codice IPUI (Esadecimale)</label>
+                <input type="text" id="ipui" maxlength="10" 
+                       class="mt-1 block w-full border border-gray-300 rounded-lg p-3 text-lg focus:ring-primary focus:border-primary uppercase tracking-widest"
+                       placeholder="Esempio: 382C89AB3F">
+                
+                <!-- Feedback Visivo (Icone Lucide) -->
+                <span id="ipuiVal" class="absolute inset-y-0 right-0 top-6 flex items-center pr-3">
+                    <!-- Placeholder per l'icona di validazione -->
+                </span>
+            </div>
+
+            <!-- Opzione Verbose -->
+            <div class="flex items-center">
+                <input id="verbose" type="checkbox" class="h-4 w-4 text-primary rounded border-gray-300 focus:ring-primary">
+                <label for="verbose" class="ml-2 block text-sm text-gray-900 select-none">
+                    Mostra calcolo dettagliato (Verbose)
+                </label>
+            </div>
+
+            <!-- Pulsante di Calcolo -->
+            <button onclick="calculate()"
+                    class="w-full bg-primary text-white font-semibold py-3 px-4 rounded-lg shadow-md hover:bg-opacity-90 transition duration-150 transform hover:scale-[1.01]">
+                Converti IPUI a IPEI
+            </button>
+
+            <!-- Campo IPEI Risultato -->
+            <div>
+                <label for="ipei" class="block text-sm font-medium text-gray-700">Codice IPEI Risultante (13 cifre)</label>
+                <input type="text" id="ipei" readonly 
+                       class="mt-1 block w-full bg-gray-100 border border-gray-300 rounded-lg p-3 text-2xl font-bold text-center tracking-widest text-primary cursor-default"
+                       placeholder="Risultato IPEI">
+            </div>
+
+        </div>
+
+        <!-- Sezione Dettagliata (Verbose) -->
+        <div id="verboseBox" class="hide bg-gray-50 border border-gray-200 rounded-lg p-4 mt-6 space-y-4 text-sm">
+            <h2 class="text-lg font-semibold text-gray-800 border-b pb-2">Dettagli della Conversione (Verbose)</h2>
+            <div id="verboseContent" class="text-gray-600"></div>
+            <div id="verboseContentChecksum" class="text-gray-600 border-t pt-4"></div>
+            <div id="verboseContentFinal" class="text-gray-600 border-t pt-4"></div>
+        </div>
+
+    </div>
+    
+    <!-- Modal per Messaggi di Errore (Sostituisce alert()) -->
+    <div id="errorModal" class="fixed inset-0 bg-gray-900 bg-opacity-50 z-50 hidden flex items-center justify-center p-4" onclick="closeModal()">
+        <div class="bg-white rounded-lg p-6 max-w-sm w-full shadow-2xl transform transition-all duration-300 scale-100" onclick="event.stopPropagation()">
+            <div class="flex items-center space-x-3 mb-4">
+                <i data-lucide="alert-triangle" class="text-error h-6 w-6"></i>
+                <h3 class="text-lg font-bold text-error">ERRORE di Validazione</h3>
+            </div>
+            <p id="modalMessage" class="text-gray-700 mb-6">Messaggio di errore.</p>
+            <button onclick="closeModal()" class="w-full bg-error text-white font-semibold py-2 rounded-lg hover:bg-red-700 transition">
+                Ho Capito
+            </button>
+        </div>
+    </div>
+
+
+    <script>
+        // Funzione per visualizzare il modale di errore
+        function showAlert(message) {
+            document.getElementById('modalMessage').textContent = message;
+            document.getElementById('errorModal').classList.remove('hidden');
+        }
+
+        // Funzione per chiudere il modale di errore
+        function closeModal() {
+            document.getElementById('errorModal').classList.add('hidden');
+        }
+
+        const ipui = document.getElementById('ipui');
+        
+        // --- Validazione Visiva e Logica Input ---
+
+        // Aggiorna l'aspetto visivo dell'input IPUI in base alla validità
+        function visualValidation(valid) {
+            const ipuiGroup = document.getElementById("ipui-group");
+            const ipuiVal = document.getElementById("ipuiVal");
+            
+            // Rimuovi le classi precedenti
+            ipuiGroup.classList.remove("border-error", "border-success");
+            ipuiGroup.classList.add("border-gray-300");
+            ipuiVal.innerHTML = ''; // Svuota l'icona
+            
+            if (ipui.value.length === 0) return;
+
+            if (valid === true) {
+                ipui.classList.remove("border-error");
+                ipui.classList.add("border-success");
+                ipuiVal.innerHTML = '<i data-lucide="check-circle" class="text-success h-5 w-5"></i>';
+            } else {
+                ipui.classList.remove("border-success");
+                ipui.classList.add("border-error");
+                ipuiVal.innerHTML = '<i data-lucide="x-circle" class="text-error h-5 w-5"></i>';
+            }
+            // Aggiorna le icone Lucide
+            lucide.createIcons();
+        }
+
+        // Controlla la validità dell'IPUI (almeno 9 caratteri) e se è esadecimale valido
+        function checkValidity() {
+            const value = ipui.value.toUpperCase();
+            const minLength = 9;
+            const isHex = /^[0-9A-F]*$/.test(value);
+            
+            let isValid = value.length >= minLength && isHex;
+
+            // Se l'input ha 10 caratteri, consideralo valido
+            if (value.length === 10 && isHex) {
+                 isValid = true;
+            } else if (value.length < 9) {
+                 isValid = false;
+            } else if (!isHex) {
+                 isValid = false;
+            }
+            
+            visualValidation(isValid);
+            return isValid;
+        }
+
+        // Gestione degli eventi di input
+        ipui.oninput = checkValidity;
+        ipui.onblur = checkValidity; // Aggiunto per validazione quando si esce dal campo
+
+        // Inizializza le icone
+        window.onload = () => {
+             lucide.createIcons();
+        }
+
+        // --- Logica di Calcolo della Conversione ---
+
+        function calculate(){
+            const ipuiValue = ipui.value.toUpperCase().trim();
+            document.getElementById("ipei").value = ""; // Pulisce il risultato precedente
+            document.getElementById("verboseBox").classList.add("hide"); // Nasconde verbose di default
+
+            // 1. Validazione IPUI
+            if (ipuiValue.length < 9) {
+                showAlert("ERRORE: L'IPUI deve contenere almeno 9 caratteri esadecimali per la conversione. Per DECT standard, si aspettano 10 caratteri.");
+                return;
+            }
+            if (!/^[0-9A-F]+$/.test(ipuiValue)) {
+                showAlert("ERRORE: Il codice IPUI deve contenere solo cifre esadecimali (0-9, A-F).");
+                return;
+            }
+            
+            // 2. Preparazione IPUI (rimozione del primo carattere come da logica fornita)
+            let ipuiTrimmed = ipuiValue.substr(1);
+
+            // 3. Estrazione EMC (16 bit / 4 cifre esadecimali) e PSN (20 bit / 5 cifre esadecimali)
+            const vipuiFirstHex = ipuiTrimmed.substr(0,4); // EMC
+            const vipuiLastHex = ipuiTrimmed.substr(4);   // PSN
+
+            // 4. Conversione EMC (16 bit) a decimale e padding a 5 cifre
+            let ipuiFirstDec = parseInt(vipuiFirstHex, 16);
+            let vipuiFirstBin = ipuiFirstDec.toString(2).toUpperCase();
+            let ipuiFirst = ipuiFirstDec.toString();
+
+            while (ipuiFirst.length < 5) {
+                ipuiFirst = "0" + ipuiFirst; // Padding
+            }
+            const vipuiFirstDecComplete = ipuiFirst;
+
+            // 5. Conversione PSN (20 bit) a decimale e padding a 7 cifre
+            let ipuiLastDec = parseInt(vipuiLastHex, 16);
+            let vipuiLastBin = ipuiLastDec.toString(2).toUpperCase();
+            let ipuiLast = ipuiLastDec.toString();
+
+            while (ipuiLast.length < 7) {
+                ipuiLast = "0" + ipuiLast; // Padding
+            }
+            const vipuiLastDecComplete = ipuiLast;
+
+            // 6. IPEI base (12 cifre)
+            const ipeiBase = ipuiFirst + ipuiLast;
+
+            // 7. Calcolo Checksum
+            const checkResult = checksum(ipeiBase);
+            const checkDigit = checkResult.digit;
+            const vcheckDigitFinal = checkResult.vFinal;
+
+            // 8. Risultato finale IPEI (13 cifre)
+            const ipeiFinal = ipeiBase + checkDigit;
+            document.getElementById("ipei").value = ipeiFinal;
+
+            // 9. Output Verbose
+            if (document.getElementById("verbose").checked) {
+                document.getElementById("verboseBox").classList.remove("hide");
+                
+                document.getElementById("verboseContent").innerHTML = `
+                    <p class="font-bold text-gray-800">1. Decodifica EMC (16 bits)</p>
+                    <ul class="list-disc ml-5 space-y-1">
+                        <li>Hex (IPUI 2-5): ${vipuiFirstHex}</li>
+                        <li>Decimale: ${ipuiFirstDec}</li>
+                        <li>Binario: ${vipuiFirstBin}</li>
+                        <li>Decimale (5 cifre IPEI): <b>${vipuiFirstDecComplete}</b></li>
+                    </ul>
+                    
+                    <p class="font-bold text-gray-800 mt-4">2. Decodifica PSN (20 bits)</p>
+                    <ul class="list-disc ml-5 space-y-1">
+                        <li>Hex (IPUI 6-10): ${vipuiLastHex}</li>
+                        <li>Decimale: ${ipuiLastDec}</li>
+                        <li>Binario: ${vipuiLastBin}</li>
+                        <li>Decimale (7 cifre IPEI): <b>${vipuiLastDecComplete}</b></li>
+                    </ul>
+                `;
+
+                document.getElementById("verboseContentChecksum").innerHTML = `
+                    <p class="font-bold text-gray-800">3. Calcolo Checksum (Modulo 11)</p>
+                    <p class="mt-1">Numero IPEI base (12 cifre): <b>${ipeiBase}</b></p>
+                    <p>Somma Ponderata: ${checkResult.vNoMod} mod 11 = <b>${vcheckDigitFinal}</b></p>
+                `;
+                
+                document.getElementById("verboseContentFinal").innerHTML = `
+                    <p class="font-bold text-gray-800">4. Risultato Finale IPEI</p>
+                    <p class="text-xl font-extrabold text-primary">${ipeiFinal}</p>
+                `;
+            }
+        }
+
+
+        /* Calcolo del codice di controllo secondo l'ETSI (EN 300 175-6 - Allegato C).
+           Ogni cifra viene moltiplicata per il numero della sua posizione, da sinistra
+           a destra, a partire dal 1. */
+        function checksum(code) {
+            let checkDigit = 0;
+            let vcheckDigit = "";
+            
+            for (let i = 0; i < code.length; i++) {
+                const digit = parseInt(code[i], 10);
+                const weight = i + 1;
+                checkDigit = checkDigit + (digit * weight);
+                
+                if (i === 0) {
+                    vcheckDigit = `(${digit} * ${weight})`;
+                } else {
+                    vcheckDigit = `${vcheckDigit} + (${digit} * ${weight})`;
+                }
+            }
+            
+            const vcheckDigitNoMod = `${vcheckDigit} = ${checkDigit}`;
+            
+            let finalCheckDigit = checkDigit % 11;
+            let vcheckDigitFinal = finalCheckDigit;
+
+            if (finalCheckDigit === 10) {
+                finalCheckDigit = "*"; // La cifra di controllo 10 è rappresentata con '*'
+                vcheckDigitFinal = "10 (Si trasforma in *)";
+            }
+            
+            return {
+                digit: finalCheckDigit,
+                vNoMod: vcheckDigitNoMod,
+                vFinal: vcheckDigitFinal
+            };
+        }
+    </script>
+</body>
+</html>
